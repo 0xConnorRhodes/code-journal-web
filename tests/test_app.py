@@ -22,8 +22,8 @@ JOURNAL = """#+TITLE: Code Journal
 
 * Focus
 :PROPERTIES:
-:Course:   Total TypeScript
-:Since:    [2025-11-20 Fri]
+:Focus:    Example Focus Review
+:Course:   [[https://example.com/course/example-bootcamp/][Example Course: The Complete Example Bootcamp]]
 :END:
 
 * Days
@@ -76,8 +76,14 @@ def stats():
 
 def test_parse_focus():
     parsed = app_module.parse_journal(JOURNAL)
-    assert parsed["focus"]["course"] == "Total TypeScript"
-    assert parsed["focus"]["since"] == "[2025-11-20 Fri]"
+    assert parsed["focus"]["name"] == "Example Focus Review"
+    assert parsed["focus"]["course"] == (
+        "Example Course: The Complete Example Bootcamp"
+    )
+    assert parsed["focus"]["course_url"] == (
+        "https://example.com/course/example-bootcamp/"
+    )
+    assert "since" not in parsed["focus"]
 
 
 def test_totals():
@@ -177,7 +183,9 @@ def test_index_renders(client):
     assert resp.status_code == 200
     body = resp.get_data(as_text=True)
     assert "Code Journal" in body
-    assert "Total TypeScript" in body
+    assert "Example Focus Review" in body
+    assert "Example Course: The Complete Example Bootcamp" in body
+    assert "https://example.com/course/example-bootcamp/" in body
     assert "Utility types" in body
 
 

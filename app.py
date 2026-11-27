@@ -35,6 +35,7 @@ CLOCK_RE = re.compile(
 )
 CLOCK_OPEN_RE = re.compile(r"^CLOCK:\s*\[")
 PROP_RE = re.compile(r"^:([A-Za-z_]+):\s*(.*)$")
+ORG_LINK_RE = re.compile(r"^\[\[(.+?)\]\[(.+)\]\]$")
 
 
 def _parse_day(text):
@@ -68,9 +69,9 @@ def _clock_minutes(line):
 
 
 def parse_journal(text):
-    """Return {focus: {course, since}, days: {date: [session, ...]}}
+    """Return {focus: {name, course, course_url}, days: {date: [session, ...]}}
     where a session is {title, language, concepts, minutes, note}."""
-    focus = {"course": "", "since": ""}
+    focus = {"name": "", "course": "", "course_url": ""}
     days = {}
     section = None  # "focus" | "days"
     current_day = None
@@ -132,8 +133,16 @@ def parse_journal(text):
             pm = PROP_RE.match(stripped)
             if pm:
                 key = pm.group(1).lower()
-                if key in focus:
-                    focus[key] = pm.group(2).strip()
+                value = pm.group(2).strip()
+                if key == "focus":
+                    focus["name"] = value
+                elif key == "course":
+                    lm = ORG_LINK_RE.match(value)
+                    if lm:
+                        focus["course_url"] = lm.group(1)
+                        focus["course"] = lm.group(2)
+                    else:
+                        focus["course"] = value
             continue
         if in_drawer == "LOGBOOK" and session is not None:
             if CLOCK_RE.match(stripped):
@@ -260,6 +269,10 @@ PAGE = """<!DOCTYPE html>
  h1{font-size:26px;margin:0 0 4px}
  .focus{color:#59636e;margin-bottom:20px}
  .focus b{color:#1f2328}
+ .focus-name{font-size:20px;font-weight:600;color:#1f2328}
+ .focus-course{margin-top:2px}
+ .focus-course a{color:#0969da;text-decoration:none}
+ .focus-course a:hover{text-decoration:underline}
  .stats{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:24px}
  .stat{background:#fff;border:1px solid #d1d9e0;border-radius:8px;
    padding:12px 16px;min-width:120px}
@@ -295,8 +308,8 @@ PAGE = """<!DOCTYPE html>
  .empty{color:#59636e}
 </style></head><body><div class="wrap">
 <h1>Code Journal</h1>
-{% if focus.course %}<div class="focus">Now studying: <b>{{ focus.course }}</b>
-{% if focus.since %} since {{ focus.since }}{% endif %}</div>{% endif %}
+{% if focus.name or focus.course %}<div class="focus">{% if focus.name %}<div class="focus-name">{{ focus.name }}</div>{% endif %}
+{% if focus.course %}<div class="focus-course">{% if focus.course_url %}<a href="{{ focus.course_url }}">{{ focus.course }}</a>{% else %}<b>{{ focus.course }}</b>{% endif %}</div>{% endif %}</div>{% endif %}
 <div class="stats">
  <div class="stat"><div class="n">{{ current_streak }}</div><div class="l">day streak</div></div>
  <div class="stat"><div class="n">{{ longest_streak }}</div><div class="l">longest streak</div></div>
