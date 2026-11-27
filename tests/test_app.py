@@ -1,3 +1,4 @@
+import json
 from datetime import date
 
 import pytest
@@ -195,3 +196,20 @@ def test_api_stats(client):
     data = resp.get_json()
     assert data["total_minutes"] == 145
     assert data["day_minutes"]["2025-11-24"] == 35
+
+
+def test_build_writes_static_files(tmp_path, monkeypatch):
+    import build as build_module
+
+    journal = tmp_path / "journal.org"
+    journal.write_text(JOURNAL, encoding="utf-8")
+    monkeypatch.setattr(app_module, "JOURNAL_PATH", str(journal))
+    out = tmp_path / "web"
+    build_module.build(str(out))
+    html = (out / "index.html").read_text(encoding="utf-8")
+    assert "Example Focus Review" in html
+    assert "Utility types" in html
+    data = json.loads((out / "stats.json").read_text(encoding="utf-8"))
+    assert data["total_minutes"] == 145
+    assert data["practiced"][0] == "2025-11-20"
+    assert data["focus"]["course_url"].startswith("https://example.com/")
