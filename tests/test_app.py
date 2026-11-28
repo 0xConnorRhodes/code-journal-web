@@ -17,8 +17,8 @@ def client(tmp_path, monkeypatch):
     with app_module.app.test_client() as c:
         yield c
 
-JOURNAL = """#+TITLE: Code Journal
-#+CATEGORY: code-journal
+JOURNAL = """#+TITLE: Example Journal
+#+CATEGORY: example
 #+TAGS: { Language : python typescript go rust }
 
 * Focus
@@ -183,7 +183,7 @@ def test_index_renders(client):
     resp = client.get("/")
     assert resp.status_code == 200
     body = resp.get_data(as_text=True)
-    assert "Code Journal" in body
+    assert "Coding Gym" in body
     assert "Example Focus Review" in body
     assert "Example Course: The Complete Example Bootcamp" in body
     assert "https://example.com/course/example-bootcamp/" in body

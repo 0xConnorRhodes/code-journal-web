@@ -1,4 +1,4 @@
-"""Code Journal dashboard.
+"""Coding Gym dashboard.
 
 Reads an org-mode journal (datetree-style day headings, one
 heading per practice session, Org CLOCK lines for time, headline tags
@@ -277,7 +277,7 @@ def build_stats(text, today):
 PAGE = """<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Code Journal</title>
+<title>Coding Gym</title>
 <style>
  body{font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;
    margin:0;background:#f6f8fa;color:#1f2328}
@@ -325,7 +325,7 @@ PAGE = """<!DOCTYPE html>
  .note{color:#1f2328;margin-top:4px}
  .empty{color:#59636e}
 </style></head><body><div class="wrap">
-<h1>Code Journal</h1>
+<h1>Coding Gym</h1>
 {% if focus.name or focus.course %}<div class="focus">{% if focus.name %}<div class="focus-name">{{ focus.name }}</div>{% endif %}
 {% if focus.course %}<div class="focus-course">{% if focus.course_url %}<a href="{{ focus.course_url }}">{{ focus.course }}</a>{% else %}<b>{{ focus.course }}</b>{% endif %}</div>{% endif %}</div>{% endif %}
 <div class="stats">

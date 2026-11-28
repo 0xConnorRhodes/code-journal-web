@@ -1,4 +1,4 @@
-"""Static build for the Code Journal dashboard.
+"""Static build for the Coding Gym dashboard.
 
 Renders app.py's dashboard to index.html plus a stats.json, for the
 a systemd service: a path unit watches
