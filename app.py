@@ -238,7 +238,16 @@ def heatmap_weeks(day_minutes, practiced, today, weeks=26):
             level = 0
             if d in practiced:
                 level = 1 if mins < 20 else 2 if mins < 40 else 3 if mins < 60 else 4
-            col.append({"date": d, "minutes": mins, "level": level})
+            h, m = divmod(mins, 60)
+            dur = f"{h} hr {m} min" if h and m else f"{h} hr" if h else f"{m} min"
+            label = (
+                f"{dur} studied on {d:%a, %b} {d.day}"
+                if mins
+                else f"No study time on {d:%a, %b} {d.day}"
+            )
+            col.append(
+                {"date": d, "minutes": mins, "level": level, "label": label}
+            )
         grid.append(col)
     return grid
 
@@ -285,6 +294,8 @@ PAGE = """<!DOCTYPE html>
  .cell.l1{background:#9be9a8}.cell.l2{background:#40c463}
  .cell.l3{background:#30a14e}.cell.l4{background:#216e39}
  .cell.none{background:transparent}
+ .tip{position:fixed;z-index:10;pointer-events:none;background:#24292f;color:#fff;padding:4px 8px;border-radius:6px;font-size:12px;white-space:nowrap;opacity:0;transition:opacity .08s}
+ .tip.on{opacity:1}
  .bar{display:flex;height:14px;border-radius:6px;overflow:hidden;
    border:1px solid #d1d9e0}
  .seg.python{background:#3572A5}.seg.typescript{background:#3178c6}
@@ -321,7 +332,7 @@ PAGE = """<!DOCTYPE html>
 <div class="heat">
 {% for wk in heatmap %}<div class="wk">
 {% for cell in wk %}{% if cell is none %}<div class="cell none"></div>
-{% else %}<div class="cell l{{ cell.level }}" title="{{ cell.date }} · {{ cell.minutes }} min"></div>{% endif %}
+{% else %}<div class="cell l{{ cell.level }}" data-tip="{{ cell.label }}"></div>{% endif %}
 {% endfor %}</div>{% endfor %}
 </div>
 {% if total_minutes %}
@@ -351,7 +362,22 @@ PAGE = """<!DOCTYPE html>
 {% else %}
 <p class="empty">No sessions logged yet.</p>
 {% endif %}
-</div></body></html>"""
+</div>
+<script>
+(function(){
+  var tip=document.createElement('div');tip.className='tip';document.body.appendChild(tip);
+  document.querySelectorAll('.cell[data-tip]').forEach(function(c){
+    c.addEventListener('mouseenter',function(){
+      tip.textContent=c.getAttribute('data-tip');
+      var r=c.getBoundingClientRect();tip.classList.add('on');
+      var w=tip.offsetWidth;
+      var x=Math.min(Math.max(4,r.left+r.width/2-w/2),window.innerWidth-w-4);
+      tip.style.left=x+'px';tip.style.top=(r.top-tip.offsetHeight-6)+'px';
+    });
+    c.addEventListener('mouseleave',function(){tip.classList.remove('on');});
+  });
+})();
+</script></body></html>"""
 
 
 def _load_stats():
