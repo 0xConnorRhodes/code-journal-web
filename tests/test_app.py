@@ -213,3 +213,9 @@ def test_build_writes_static_files(tmp_path, monkeypatch):
     assert data["total_minutes"] == 145
     assert data["practiced"][0] == "2025-11-20"
     assert data["focus"]["course_url"].startswith("https://example.com/")
+
+
+def test_timestamp_day_heading():
+    text = JOURNAL.replace("** 251120 Friday", "** [2025-11-20 Fri]")
+    s = app_module.build_stats(text, TODAY)
+    assert s["day_minutes"][date(2025, 11, 20)] == 30

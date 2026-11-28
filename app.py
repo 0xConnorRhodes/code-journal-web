@@ -28,6 +28,7 @@ LANGUAGES = ["python", "typescript", "go", "rust"]
 
 HEADING_RE = re.compile(r"^(\*+)\s+(.*\S)\s*$")
 DAY_RE = re.compile(r"^(\d{6})\s+\w+$")
+DAY_TS_RE = re.compile(r"^\[(\d{4})-(\d{2})-(\d{2}) [A-Z][a-z][a-z]\]$")
 TAGS_RE = re.compile(r"^(.*?)\s+(:[A-Za-z0-9_@#%:]+:)$")
 CLOCK_RE = re.compile(
     r"^CLOCK:\s*\[(\d{4}-\d{2}-\d{2}) \w+ (\d{2}):(\d{2})\]"
@@ -39,6 +40,12 @@ ORG_LINK_RE = re.compile(r"^\[\[(.+?)\]\[(.+)\]\]$")
 
 
 def _parse_day(text):
+    m = DAY_TS_RE.match(text)
+    if m:
+        try:
+            return date(int(m.group(1)), int(m.group(2)), int(m.group(3)))
+        except ValueError:
+            return None
     m = DAY_RE.match(text)
     if not m:
         return None
