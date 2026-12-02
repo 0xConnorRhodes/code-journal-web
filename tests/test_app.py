@@ -219,3 +219,60 @@ def test_timestamp_day_heading():
     text = JOURNAL.replace("** 251120 Friday", "** [2025-11-20 Fri]")
     s = app_module.build_stats(text, TODAY)
     assert s["day_minutes"][date(2025, 11, 20)] == 30
+
+
+# -- habits hook ---------------------------------------------------------------
+
+ZERO_JOURNAL = """#+TITLE: Example Journal
+
+* Focus
+:PROPERTIES:
+:Focus:    Example Focus
+:END:
+
+* Days
+** 251127 Friday
+*** Reading session :python:
+:LOGBOOK:
+CLOCK: [2025-11-27 Fri 21:00]
+:END:
+Still in progress.
+"""
+
+
+def _build_with_recorder(tmp_path, monkeypatch, journal_text, today=TODAY):
+    import build as build_module
+    journal = tmp_path / "journal.org"
+    journal.write_text(journal_text, encoding="utf-8")
+    monkeypatch.setattr(app_module, "JOURNAL_PATH", str(journal))
+    calls = []
+    monkeypatch.setattr(build_module, "_post_habit_check",
+                        lambda key, d: calls.append((key, d)))
+    build_module.build(str(tmp_path / "web"), today=today)
+    return calls
+
+
+def test_habit_hook_fires_when_today_has_minutes(tmp_path, monkeypatch):
+    calls = _build_with_recorder(tmp_path, monkeypatch, JOURNAL)
+    assert calls == [("code-journal", "2025-11-27")]
+
+
+def test_habit_hook_silent_when_today_zero_minutes(tmp_path, monkeypatch):
+    s = app_module.build_stats(ZERO_JOURNAL, TODAY)
+    assert s["day_minutes"].get(TODAY, 0) == 0
+    calls = _build_with_recorder(tmp_path, monkeypatch, ZERO_JOURNAL)
+    assert calls == []
+
+
+def test_habit_hook_failure_does_not_fail_build(tmp_path, monkeypatch):
+    import build as build_module
+    journal = tmp_path / "journal.org"
+    journal.write_text(JOURNAL, encoding="utf-8")
+    monkeypatch.setattr(app_module, "JOURNAL_PATH", str(journal))
+    def boom(key, d):
+        raise RuntimeError("api down")
+    monkeypatch.setattr(build_module, "_post_habit_check", boom)
+    out = tmp_path / "web"
+    stats = build_module.build(str(out), today=TODAY)
+    assert stats["total_sessions"] == 7
+    assert (out / "index.html").exists()
