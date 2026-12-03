@@ -276,3 +276,64 @@ def test_habit_hook_failure_does_not_fail_build(tmp_path, monkeypatch):
     stats = build_module.build(str(out), today=TODAY)
     assert stats["total_sessions"] == 7
     assert (out / "index.html").exists()
+
+
+# -- future-dated days ---------------------------------------------------------
+# writes planning entries under future day headings. They are
+# plans, not practice: the dashboard shows today and the past only.
+
+FUTURE_JOURNAL = JOURNAL + """** 251128 Saturday
+*** Planning ahead :python:planning:
+:LOGBOOK:
+CLOCK: [2025-11-28 Sat 07:00]--[2025-11-28 Sat 07:40] =>  0:40
+:END:
+Plans for tomorrow.
+"""
+
+FUTURE_DAY = date(2025, 11, 28)
+
+
+def test_parse_journal_keeps_future_days():
+    # The filter lives in build_stats, not the parser.
+    parsed = app_module.parse_journal(FUTURE_JOURNAL)
+    assert FUTURE_DAY in parsed["days"]
+    assert parsed["days"][FUTURE_DAY][0]["title"] == "Planning ahead"
+
+
+def test_future_day_absent_from_recent():
+    s = app_module.build_stats(FUTURE_JOURNAL, TODAY)
+    assert all(e["date"] <= TODAY for e in s["recent"])
+    assert "Planning ahead" not in [e["title"] for e in s["recent"]]
+    assert s["recent"][0]["title"] == "Reading session"
+
+
+def test_future_day_not_counted_in_totals():
+    s = app_module.build_stats(FUTURE_JOURNAL, TODAY)
+    assert s["total_days"] == 5
+    assert s["total_sessions"] == 7
+    assert s["total_minutes"] == 145
+    assert FUTURE_DAY not in s["practiced"]
+    assert FUTURE_DAY not in s["day_minutes"]
+    assert "planning" not in s["concept_counts"]
+    assert s["lang_sessions"]["python"] == 4
+
+
+def test_future_day_does_not_break_current_streak():
+    # Regression: with the future day in `practiced`, practiced[-1] was
+    # the future date, the streak anchor missed today/yesterday, and
+    # the current streak collapsed to 0.
+    s = app_module.build_stats(FUTURE_JOURNAL, TODAY)
+    assert s["current_streak"] == 4
+    assert s["longest_streak"] == 4
+
+
+def test_future_day_appears_when_today_reaches_it():
+    s = app_module.build_stats(FUTURE_JOURNAL, FUTURE_DAY)
+    assert s["recent"][0]["title"] == "Planning ahead"
+    assert s["recent"][0]["date"] == FUTURE_DAY
+    assert s["total_days"] == 6
+    assert s["total_sessions"] == 8
+    assert s["total_minutes"] == 185
+    assert FUTURE_DAY in s["practiced"]
+    assert s["day_minutes"][FUTURE_DAY] == 40
+    assert s["current_streak"] == 5

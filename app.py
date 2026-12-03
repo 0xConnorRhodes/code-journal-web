@@ -261,7 +261,13 @@ def heatmap_weeks(day_minutes, practiced, today, weeks=26):
 
 def build_stats(text, today):
     parsed = parse_journal(text)
-    stats = aggregate(parsed, today)
+    # Future-dated days are planning entries, not practice: the
+    # dashboard shows today and the past only. Filtering here, rather
+    # than in parse_journal, keeps the parser's contract intact and
+    # covers every derived figure (recent list, streaks, totals,
+    # day_minutes) in one place.
+    visible = {d: s for d, s in parsed["days"].items() if d <= today}
+    stats = aggregate({**parsed, "days": visible}, today)
     stats["focus"] = parsed["focus"]
     stats["heatmap"] = heatmap_weeks(
         stats["day_minutes"], stats["practiced"], today
