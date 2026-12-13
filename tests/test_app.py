@@ -156,13 +156,14 @@ def test_note_is_first_paragraph():
     assert tue[0]["note"] == "First paragraph of the note."
 
 
-# -- day-level LOGBOOK and checklist notes ------------------------------------
-# Regression for 2025-03-14: clocked in on the day heading, so
-# the LOGBOOK sat under the day, before the session heading, and the
-# dashboard showed 0 min. The session note was an org checkbox list,
-# which the dashboard flattened into one line of "- [X] ..." text.
+# -- checklist notes ---------------------------------------------------------
+# Regression for 2025-03-14: the session note was an org checkbox
+# list, which the dashboard flattened into one line of "- [X] ..."
+# text. (The day's LOGBOOK had also been misplaced under the day
+# heading; moved it under the session, where it belongs, so
+# the parser counts session LOGBOOKs only.)
 
-DAY_CLOCK_JOURNAL = """#+TITLE: Example Journal
+CHECKLIST_JOURNAL = """#+TITLE: Example Journal
 
 * Focus
 :PROPERTIES:
@@ -171,28 +172,28 @@ DAY_CLOCK_JOURNAL = """#+TITLE: Example Journal
 
 * Days
 ** [2025-03-14 Fri]
+*** sql joins :sql:
 :LOGBOOK:
 CLOCK: [2025-03-14 Fri 19:30]--[2025-03-14 Fri 20:07] =>  0:37
 :END:
-*** sql joins :sql:
 - [X] make example-project repo
 - [ ] write initial example script
 - plain list item
 """
 
 
-def test_day_level_logbook_counts_toward_first_session():
-    parsed = app_module.parse_journal(DAY_CLOCK_JOURNAL)
+def test_checklist_session_minutes():
+    parsed = app_module.parse_journal(CHECKLIST_JOURNAL)
     day = parsed["days"][date(2025, 3, 14)]
     assert day[0]["minutes"] == 37
-    s = app_module.build_stats(DAY_CLOCK_JOURNAL, date(2025, 3, 14))
+    s = app_module.build_stats(CHECKLIST_JOURNAL, date(2025, 3, 14))
     assert s["day_minutes"][date(2025, 3, 14)] == 37
     assert s["total_minutes"] == 37
     assert s["recent"][0]["minutes"] == 37
 
 
 def test_checklist_note_keeps_items_separate():
-    parsed = app_module.parse_journal(DAY_CLOCK_JOURNAL)
+    parsed = app_module.parse_journal(CHECKLIST_JOURNAL)
     day = parsed["days"][date(2025, 3, 14)]
     assert day[0]["note"] == (
         "- [X] make example-project repo\n"
@@ -208,7 +209,7 @@ def test_checklist_note_keeps_items_separate():
 
 def test_checklist_renders_as_checkboxes(client, tmp_path, monkeypatch):
     p = tmp_path / "journal.org"
-    p.write_text(DAY_CLOCK_JOURNAL, encoding="utf-8")
+    p.write_text(CHECKLIST_JOURNAL, encoding="utf-8")
     monkeypatch.setattr(app_module, "JOURNAL_PATH", str(p))
     body = client.get("/").get_data(as_text=True)
     assert "37 min" in body

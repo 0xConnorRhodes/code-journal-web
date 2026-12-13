@@ -146,8 +146,7 @@ def _clock_minutes(line):
 def parse_journal(text):
     """Return {focus: {name, course, course_url}, days: {date: [session, ...]}}
     where a session is {title, language, concepts, minutes, note,
-    note_html}. A LOGBOOK on a day heading counts toward that day's
-    first session."""
+    note_html}. Time lives in a LOGBOOK under the session heading."""
     focus = {"name": "", "course": "", "course_url": ""}
     days = {}
     section = None  # "focus" | "days"
@@ -155,11 +154,6 @@ def parse_journal(text):
     session = None
     in_drawer = None  # "PROPERTIES" | "LOGBOOK" | other drawer name
     note_lines = []
-    # Minutes clocked on the day heading itself (its LOGBOOK sits
-    # before any session heading). Org puts the drawer there when
-    # clocks in on the day; the time belongs to the day's
-    # first session.
-    day_clock_minutes = 0
 
     def flush_note():
         if session is not None and note_lines:
@@ -185,11 +179,9 @@ def parse_journal(text):
                 section = heading.strip().lower()
                 current_day = None
                 session = None
-                day_clock_minutes = 0
             elif level == 2 and section == "days":
                 current_day = _parse_day(heading)
                 session = None
-                day_clock_minutes = 0
                 if current_day is not None:
                     days.setdefault(current_day, [])
             elif level == 3 and section == "days" and current_day is not None:
@@ -200,11 +192,10 @@ def parse_journal(text):
                     "title": title,
                     "language": language,
                     "concepts": concepts,
-                    "minutes": day_clock_minutes,
+                    "minutes": 0,
                     "note": "",
                     "note_html": "",
                 }
-                day_clock_minutes = 0
                 days[current_day].append(session)
             else:
                 session = None
@@ -231,12 +222,9 @@ def parse_journal(text):
                     else:
                         focus["course"] = value
             continue
-        if in_drawer == "LOGBOOK":
+        if in_drawer == "LOGBOOK" and session is not None:
             if CLOCK_RE.match(stripped):
-                if session is not None:
-                    session["minutes"] += _clock_minutes(stripped)
-                elif current_day is not None:
-                    day_clock_minutes += _clock_minutes(stripped)
+                session["minutes"] += _clock_minutes(stripped)
             continue
         if in_drawer:
             continue
