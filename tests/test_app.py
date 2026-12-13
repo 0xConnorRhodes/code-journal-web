@@ -182,6 +182,30 @@ CLOCK: [2025-03-14 Fri 19:30]--[2025-03-14 Fri 20:07] =>  0:37
 """
 
 
+def test_language_list_comes_from_tags_line():
+    # added sql to the note's #+TAGS Language group on
+    # 2025-03-14 and the graph ignored it, because LANGUAGES in the
+    # app was the only list that counted. The note's list now wins.
+    text = CHECKLIST_JOURNAL.replace(
+        "#+TITLE: Example Journal\n",
+        "#+TITLE: Example Journal\n#+TAGS: { Language : python sql }\n",
+    )
+    s = app_module.build_stats(text, date(2025, 3, 14))
+    assert s["languages"] == ["python", "sql"]
+    assert s["lang_minutes"]["sql"] == 37
+    assert s["lang_sessions"]["sql"] == 1
+    assert "sql" not in s["concept_counts"]
+    assert s["recent"][0]["language"] == "sql"
+    assert s["recent"][0]["concepts"] == []
+
+
+def test_sql_is_a_language_by_default():
+    # No #+TAGS line: the fallback list includes sql.
+    s = app_module.build_stats(CHECKLIST_JOURNAL, date(2025, 3, 14))
+    assert s["lang_sessions"]["sql"] == 1
+    assert "sql" not in s["concept_counts"]
+
+
 def test_checklist_session_minutes():
     parsed = app_module.parse_journal(CHECKLIST_JOURNAL)
     day = parsed["days"][date(2025, 3, 14)]

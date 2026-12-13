@@ -19,9 +19,7 @@ import app as app_module
 
 def render_html(stats):
     with app_module.app.app_context():
-        return render_template_string(
-            app_module.PAGE, languages=app_module.LANGUAGES, **stats
-        )
+        return render_template_string(app_module.PAGE, **stats)
 
 
 def stats_json(stats):

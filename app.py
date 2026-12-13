@@ -23,9 +23,13 @@ JOURNAL_PATH = os.getenv(
 )
 TZ = ZoneInfo("America/Chicago")
 
-# The hard-coded language list: a headline tag on this list is the
-# session's language; every other tag is a concept tag.
-LANGUAGES = ["python", "typescript", "go", "rust"]
+# Fallback language list: a headline tag on the language list is
+# the session's language; every other tag is a concept tag. The
+# journal's own list wins: parse_journal reads the Language group
+# from the file's #+TAGS line, so adding a language there is
+# enough, no code change needed.
+LANGUAGES = ["python", "typescript", "go", "rust", "sql"]
+TAGS_LINE_RE = re.compile(r"^#\+TAGS:\s*\{[^}]*?\bLanguage\s*:\s*([^}]+)\}", re.IGNORECASE)
 
 HEADING_RE = re.compile(r"^(\*+)\s+(.*\S)\s*$")
 DAY_RE = re.compile(r"^(\d{6})\s+\w+$")
@@ -149,6 +153,7 @@ def parse_journal(text):
     note_html}. Time lives in a LOGBOOK under the session heading."""
     focus = {"name": "", "course": "", "course_url": ""}
     days = {}
+    languages = list(LANGUAGES)
     section = None  # "focus" | "days"
     current_day = None
     session = None
@@ -169,6 +174,12 @@ def parse_journal(text):
 
     for raw in text.splitlines():
         line = raw.rstrip()
+        tm = TAGS_LINE_RE.match(line)
+        if tm:
+            langs = [t for t in tm.group(1).split() if t]
+            if langs:
+                languages = langs
+            continue
         hm = HEADING_RE.match(line)
         if hm:
             flush_note()
@@ -186,8 +197,8 @@ def parse_journal(text):
                     days.setdefault(current_day, [])
             elif level == 3 and section == "days" and current_day is not None:
                 title, tags = _split_tags(heading)
-                language = next((t for t in tags if t in LANGUAGES), None)
-                concepts = [t for t in tags if t not in LANGUAGES]
+                language = next((t for t in tags if t in languages), None)
+                concepts = [t for t in tags if t not in languages]
                 session = {
                     "title": title,
                     "language": language,
@@ -231,19 +242,20 @@ def parse_journal(text):
         if session is not None and not CLOCK_OPEN_RE.match(stripped):
             note_lines.append(line)
     flush_note()
-    return {"focus": focus, "days": days}
+    return {"focus": focus, "days": days, "languages": languages}
 
 
 def aggregate(parsed, today):
     days = parsed["days"]
+    languages = parsed.get("languages") or list(LANGUAGES)
     practiced = sorted(d for d, s in days.items() if s)
     total_minutes = sum(
         s["minutes"] for sessions in days.values() for s in sessions
     )
     total_sessions = sum(len(s) for s in days.values())
 
-    lang_minutes = {lang: 0 for lang in LANGUAGES}
-    lang_sessions = {lang: 0 for lang in LANGUAGES}
+    lang_minutes = {lang: 0 for lang in languages}
+    lang_sessions = {lang: 0 for lang in languages}
     concept_counts = {}
     for sessions in days.values():
         for s in sessions:
@@ -294,6 +306,7 @@ def aggregate(parsed, today):
         "recent": recent,
         "day_minutes": day_minutes,
         "practiced": practiced,
+        "languages": languages,
     }
 
 
@@ -384,10 +397,12 @@ PAGE = """<!DOCTYPE html>
    border:1px solid #d1d9e0}
  .seg.python{background:#3572A5}.seg.typescript{background:#3178c6}
  .seg.go{background:#00ADD8}.seg.rust{background:#dea584}
+ .seg.sql{background:#e38c00}
  .legend{display:flex;gap:16px;flex-wrap:wrap;margin-top:8px;font-size:13px;color:#59636e}
  .dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px}
  .dot.python{background:#3572A5}.dot.typescript{background:#3178c6}
  .dot.go{background:#00ADD8}.dot.rust{background:#dea584}
+ .dot.sql{background:#e38c00}
  .chips{display:flex;gap:8px;flex-wrap:wrap}
  .chip{background:#fff;border:1px solid #d1d9e0;border-radius:999px;
    padding:3px 10px;font-size:13px}
@@ -481,7 +496,7 @@ def _load_stats():
 @app.route("/")
 def index():
     stats = _load_stats()
-    return render_template_string(PAGE, languages=LANGUAGES, **stats)
+    return render_template_string(PAGE, **stats)
 
 
 @app.route("/api/stats")
