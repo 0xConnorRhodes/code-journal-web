@@ -8,6 +8,7 @@ counts, and recent entries. Parsing and aggregation are pure
 functions; the route just reads the file and renders.
 """
 
+import html
 import os
 import re
 from datetime import date, datetime, timedelta
@@ -37,6 +38,73 @@ CLOCK_RE = re.compile(
 CLOCK_OPEN_RE = re.compile(r"^CLOCK:\s*\[")
 PROP_RE = re.compile(r"^:([A-Za-z_]+):\s*(.*)$")
 ORG_LINK_RE = re.compile(r"^\[\[(.+?)\]\[(.+)\]\]$")
+CHECKBOX_RE = re.compile(r"^-\s+\[( |x|X)\]\s+(.*\S)\s*$")
+LIST_ITEM_RE = re.compile(r"^-\s+(.*\S)\s*$")
+
+
+def _is_list_line(text):
+    return bool(LIST_ITEM_RE.match(text))
+
+
+def _note_html(para):
+    """Render a note paragraph as HTML: org checkbox/plain list items
+    become a list (checkboxes as disabled inputs), other lines become
+    a paragraph with wrapped lines joined by a space."""
+    blocks = []
+    items = []  # (checked or None, text); None means a plain list item
+    prose = []
+
+    def flush_items():
+        if not items:
+            return
+        is_check = any(checked is not None for checked, _ in items)
+        cls = ' class="checklist"' if is_check else ""
+        lis = []
+        for checked, text in items:
+            if checked is None:
+                lis.append(f"<li>{html.escape(text)}</li>")
+            else:
+                mark = " checked" if checked else ""
+                lis.append(
+                    f'<li><input type="checkbox" disabled{mark}> '
+                    f"{html.escape(text)}</li>"
+                )
+        blocks.append(f"<ul{cls}>{''.join(lis)}</ul>")
+        items.clear()
+
+    def flush_prose():
+        if prose:
+            blocks.append(f"<p>{html.escape(' '.join(prose))}</p>")
+            prose.clear()
+
+    for text in para:
+        cm = CHECKBOX_RE.match(text)
+        if cm:
+            flush_prose()
+            items.append((cm.group(1).lower() == "x", cm.group(2).strip()))
+            continue
+        lm = LIST_ITEM_RE.match(text)
+        if lm:
+            flush_prose()
+            items.append((None, lm.group(1).strip()))
+            continue
+        flush_items()
+        prose.append(text)
+    flush_items()
+    flush_prose()
+    return "".join(blocks)
+
+
+def _note_text(para):
+    """Plain-text note: list items keep their own line, wrapped prose
+    lines join with a space."""
+    out = []
+    for text in para:
+        if out and not _is_list_line(text) and not _is_list_line(out[-1]):
+            out[-1] = f"{out[-1]} {text}"
+        else:
+            out.append(text)
+    return "\n".join(out)
 
 
 def _parse_day(text):
@@ -77,7 +145,9 @@ def _clock_minutes(line):
 
 def parse_journal(text):
     """Return {focus: {name, course, course_url}, days: {date: [session, ...]}}
-    where a session is {title, language, concepts, minutes, note}."""
+    where a session is {title, language, concepts, minutes, note,
+    note_html}. A LOGBOOK on a day heading counts toward that day's
+    first session."""
     focus = {"name": "", "course": "", "course_url": ""}
     days = {}
     section = None  # "focus" | "days"
@@ -85,6 +155,11 @@ def parse_journal(text):
     session = None
     in_drawer = None  # "PROPERTIES" | "LOGBOOK" | other drawer name
     note_lines = []
+    # Minutes clocked on the day heading itself (its LOGBOOK sits
+    # before any session heading). Org puts the drawer there when
+    # clocks in on the day; the time belongs to the day's
+    # first session.
+    day_clock_minutes = 0
 
     def flush_note():
         if session is not None and note_lines:
@@ -94,7 +169,8 @@ def parse_journal(text):
                     para.append(line.strip())
                 elif para:
                     break
-            session["note"] = " ".join(para)
+            session["note"] = _note_text(para)
+            session["note_html"] = _note_html(para)
         note_lines.clear()
 
     for raw in text.splitlines():
@@ -109,9 +185,11 @@ def parse_journal(text):
                 section = heading.strip().lower()
                 current_day = None
                 session = None
+                day_clock_minutes = 0
             elif level == 2 and section == "days":
                 current_day = _parse_day(heading)
                 session = None
+                day_clock_minutes = 0
                 if current_day is not None:
                     days.setdefault(current_day, [])
             elif level == 3 and section == "days" and current_day is not None:
@@ -122,9 +200,11 @@ def parse_journal(text):
                     "title": title,
                     "language": language,
                     "concepts": concepts,
-                    "minutes": 0,
+                    "minutes": day_clock_minutes,
                     "note": "",
+                    "note_html": "",
                 }
+                day_clock_minutes = 0
                 days[current_day].append(session)
             else:
                 session = None
@@ -151,9 +231,12 @@ def parse_journal(text):
                     else:
                         focus["course"] = value
             continue
-        if in_drawer == "LOGBOOK" and session is not None:
+        if in_drawer == "LOGBOOK":
             if CLOCK_RE.match(stripped):
-                session["minutes"] += _clock_minutes(stripped)
+                if session is not None:
+                    session["minutes"] += _clock_minutes(stripped)
+                elif current_day is not None:
+                    day_clock_minutes += _clock_minutes(stripped)
             continue
         if in_drawer:
             continue
@@ -329,6 +412,11 @@ PAGE = """<!DOCTYPE html>
    background:#ddf4ff;color:#0969da;margin-left:6px}
  .tag.concept{background:#f6f8fa;color:#59636e;border:1px solid #d1d9e0}
  .note{color:#1f2328;margin-top:4px}
+ .note p{margin:4px 0}
+ .note ul{margin:4px 0;padding-left:20px}
+ .note ul.checklist{list-style:none;padding-left:2px}
+ .note li{margin:2px 0}
+ .note li input[type=checkbox]{margin-right:6px}
  .empty{color:#59636e}
 </style></head><body><div class="wrap">
 <h1>Coding Gym</h1>
@@ -369,7 +457,7 @@ PAGE = """<!DOCTYPE html>
 <div class="entry">
  <div class="meta">{{ e.date.strftime('%a %b %d, %Y') }} · {{ e.minutes }} min</div>
  <div class="title">{{ e.title }}{% if e.language %}<span class="tag">{{ e.language }}</span>{% endif %}{% for c in e.concepts %}<span class="tag concept">{{ c }}</span>{% endfor %}</div>
- {% if e.note %}<div class="note">{{ e.note }}</div>{% endif %}
+ {% if e.note_html %}<div class="note">{{ e.note_html|safe }}</div>{% elif e.note %}<div class="note">{{ e.note }}</div>{% endif %}
 </div>
 {% endfor %}
 {% else %}
