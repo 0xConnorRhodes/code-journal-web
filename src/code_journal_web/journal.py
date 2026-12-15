@@ -1,27 +1,20 @@
-"""Coding Gym dashboard.
+"""The Coding Gym journal parser and aggregator.
 
 Reads an org-mode journal (datetree-style day headings, one
 heading per practice session, Org CLOCK lines for time, headline tags
-for language and concepts) and renders the Profile dashboard: streaks,
-a GitHub-style contribution heatmap, a language breakdown, concept
-counts, and recent entries. Parsing and aggregation are pure
-functions; the route just reads the file and renders.
+for language and concepts) and computes the dashboard figures:
+streaks, a GitHub-style contribution heatmap, a language breakdown,
+concept counts, and recent entries. The functions map journal
+text plus a date to figures: no file access, no configuration, no
+web framework. The blueprint and the static build both render
+from build_stats().
 """
 
 import html
-import os
 import re
 from datetime import date, datetime, timedelta
-from zoneinfo import ZoneInfo
 
-from flask import Flask, jsonify, render_template_string
 
-app = Flask(__name__)
-
-JOURNAL_PATH = os.getenv(
-    "CODE_JOURNAL_PATH", "/path/to/journal.org"
-)
-TZ = ZoneInfo("America/Chicago")
 
 # Fallback language list: a headline tag on the language list is
 # the session's language; every other tag is a concept tag. The
@@ -364,144 +357,11 @@ def build_stats(text, today):
     return stats
 
 
-PAGE = """<!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Coding Gym</title>
-<style>
- body{font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;
-   margin:0;background:#f6f8fa;color:#1f2328}
- .wrap{max-width:880px;margin:0 auto;padding:24px 16px 48px}
- h1{font-size:26px;margin:0 0 4px}
- .focus{color:#59636e;margin-bottom:20px}
- .focus b{color:#1f2328}
- .focus-name{font-size:20px;font-weight:600;color:#1f2328}
- .focus-course{margin-top:2px}
- .focus-course a{color:#0969da;text-decoration:none}
- .focus-course a:hover{text-decoration:underline}
- .stats{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:24px}
- .stat{background:#fff;border:1px solid #d1d9e0;border-radius:8px;
-   padding:12px 16px;min-width:120px}
- .stat .n{font-size:24px;font-weight:600}
- .stat .l{color:#59636e;font-size:13px}
- h2{font-size:16px;margin:24px 0 10px}
- .heat{display:flex;gap:3px;overflow-x:auto;padding-bottom:4px}
- .wk{display:flex;flex-direction:column;gap:3px}
- .cell{width:11px;height:11px;border-radius:2px;background:#ebedf0}
- .cell.l1{background:#9be9a8}.cell.l2{background:#40c463}
- .cell.l3{background:#30a14e}.cell.l4{background:#216e39}
- .cell.none{background:transparent}
- .tip{position:fixed;z-index:10;pointer-events:none;background:#24292f;color:#fff;padding:4px 8px;border-radius:6px;font-size:12px;white-space:nowrap;opacity:0;transition:opacity .08s}
- .tip.on{opacity:1}
- .bar{display:flex;height:14px;border-radius:6px;overflow:hidden;
-   border:1px solid #d1d9e0}
- .seg.python{background:#3572A5}.seg.typescript{background:#3178c6}
- .seg.go{background:#00ADD8}.seg.rust{background:#dea584}
- .seg.sql{background:#e38c00}
- .legend{display:flex;gap:16px;flex-wrap:wrap;margin-top:8px;font-size:13px;color:#59636e}
- .dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px}
- .dot.python{background:#3572A5}.dot.typescript{background:#3178c6}
- .dot.go{background:#00ADD8}.dot.rust{background:#dea584}
- .dot.sql{background:#e38c00}
- .chips{display:flex;gap:8px;flex-wrap:wrap}
- .chip{background:#fff;border:1px solid #d1d9e0;border-radius:999px;
-   padding:3px 10px;font-size:13px}
- .chip b{font-weight:600}
- .entry{background:#fff;border:1px solid #d1d9e0;border-radius:8px;
-   padding:12px 16px;margin-bottom:10px}
- .entry .meta{color:#59636e;font-size:13px;margin-bottom:2px}
- .entry .title{font-weight:600}
- .tag{display:inline-block;border-radius:999px;padding:1px 8px;font-size:12px;
-   background:#ddf4ff;color:#0969da;margin-left:6px}
- .tag.concept{background:#f6f8fa;color:#59636e;border:1px solid #d1d9e0}
- .note{color:#1f2328;margin-top:4px}
- .note p{margin:4px 0}
- .note ul{margin:4px 0;padding-left:20px}
- .note ul.checklist{list-style:none;padding-left:2px}
- .note li{margin:2px 0}
- .note li input[type=checkbox]{margin-right:6px}
- .empty{color:#59636e}
-</style></head><body><div class="wrap">
-<h1>Coding Gym</h1>
-{% if focus.name or focus.course %}<div class="focus">{% if focus.name %}<div class="focus-name">{{ focus.name }}</div>{% endif %}
-{% if focus.course %}<div class="focus-course">{% if focus.course_url %}<a href="{{ focus.course_url }}">{{ focus.course }}</a>{% else %}<b>{{ focus.course }}</b>{% endif %}</div>{% endif %}</div>{% endif %}
-<div class="stats">
- <div class="stat"><div class="n">{{ current_streak }}</div><div class="l">day streak</div></div>
- <div class="stat"><div class="n">{{ longest_streak }}</div><div class="l">longest streak</div></div>
- <div class="stat"><div class="n">{{ total_days }}</div><div class="l">practice days</div></div>
- <div class="stat"><div class="n">{{ total_hours }}</div><div class="l">hours practiced</div></div>
- <div class="stat"><div class="n">{{ total_sessions }}</div><div class="l">sessions</div></div>
-</div>
-<h2>Last 26 weeks</h2>
-<div class="heat">
-{% for wk in heatmap %}<div class="wk">
-{% for cell in wk %}{% if cell is none %}<div class="cell none"></div>
-{% else %}<div class="cell l{{ cell.level }}" data-tip="{{ cell.label }}"></div>{% endif %}
-{% endfor %}</div>{% endfor %}
-</div>
-{% if total_minutes %}
-<h2>Languages by time</h2>
-<div class="bar">
-{% for lang in languages %}{% if lang_share[lang] %}<div class="seg {{ lang }}" style="width:{{ lang_share[lang] }}%"></div>{% endif %}{% endfor %}
-</div>
-<div class="legend">
-{% for lang in languages %}{% if lang_sessions[lang] %}<span><span class="dot {{ lang }}"></span>{{ lang }} · {{ lang_share[lang] }}% · {{ lang_sessions[lang] }} sessions</span>{% endif %}{% endfor %}
-</div>
-{% endif %}
-{% if concept_counts %}
-<h2>Concepts</h2>
-<div class="chips">
-{% for name, count in concept_counts|dictsort(by='value', reverse=true) %}<span class="chip">{{ name }} <b>×{{ count }}</b></span>{% endfor %}
-</div>
-{% endif %}
-<h2>Recent sessions</h2>
-{% if recent %}
-{% for e in recent %}
-<div class="entry">
- <div class="meta">{{ e.date.strftime('%a %b %d, %Y') }} · {{ e.minutes }} min</div>
- <div class="title">{{ e.title }}{% if e.language %}<span class="tag">{{ e.language }}</span>{% endif %}{% for c in e.concepts %}<span class="tag concept">{{ c }}</span>{% endfor %}</div>
- {% if e.note_html %}<div class="note">{{ e.note_html|safe }}</div>{% elif e.note %}<div class="note">{{ e.note }}</div>{% endif %}
-</div>
-{% endfor %}
-{% else %}
-<p class="empty">No sessions logged yet.</p>
-{% endif %}
-</div>
-<script>
-(function(){
-  var tip=document.createElement('div');tip.className='tip';document.body.appendChild(tip);
-  document.querySelectorAll('.cell[data-tip]').forEach(function(c){
-    c.addEventListener('mouseenter',function(){
-      tip.textContent=c.getAttribute('data-tip');
-      var r=c.getBoundingClientRect();tip.classList.add('on');
-      var w=tip.offsetWidth;
-      var x=Math.min(Math.max(4,r.left+r.width/2-w/2),window.innerWidth-w-4);
-      tip.style.left=x+'px';tip.style.top=(r.top-tip.offsetHeight-6)+'px';
-    });
-    c.addEventListener('mouseleave',function(){tip.classList.remove('on');});
-  });
-})();
-</script></body></html>"""
 
 
-def _load_stats():
-    try:
-        with open(JOURNAL_PATH, encoding="utf-8") as f:
-            text = f.read()
-    except OSError:
-        text = ""
-    return build_stats(text, datetime.now(TZ).date())
-
-
-@app.route("/")
-def index():
-    stats = _load_stats()
-    return render_template_string(PAGE, **stats)
-
-
-@app.route("/api/stats")
-def api_stats():
-    stats = _load_stats()
+def stats_json(stats):
+    """The JSON form of build_stats(): dates as ISO strings, the
+    heatmap grid dropped (it is a rendering detail)."""
     out = {k: v for k, v in stats.items() if k not in ("heatmap", "recent")}
     out["recent"] = [
         {**e, "date": e["date"].isoformat()} for e in stats["recent"]
@@ -509,4 +369,5 @@ def api_stats():
     out["day_minutes"] = {
         d.isoformat(): m for d, m in stats["day_minutes"].items()
     }
-    return jsonify(out)
+    out["practiced"] = [d.isoformat() for d in stats["practiced"]]
+    return out
